@@ -34,6 +34,11 @@ class Runner:
         ]
         logger.info('prepared_requests')
 
+    async def _fetch(self, req_data):
+        resp = await self.client.request(**req_data)
+        await resp.content()
+        return resp
+
     async def request(self, sem, logger, req_data):
         """Do request and return statics."""
         async with sem:
@@ -42,8 +47,9 @@ class Runner:
             before = datetime.now()
             try:
                 # req_data options
-                resp = await self.client.request(**req_data)
-                await resp.content()
+                resp = await asyncio.wait_for(
+                    self._fetch(req_data),
+                    req_data['timeouts'].request_timeout)
                 after = datetime.now()
                 res = {
                     'code': resp.status_code,
@@ -72,6 +78,7 @@ class Runner:
             'timeouts': Timeouts(
                 sock_read=kwargs.get('sock_read', 30),
                 sock_connect=kwargs.get('sock_connect', 30),
+                request_timeout=kwargs.get('request_timeout', 60),
             )
         }
 

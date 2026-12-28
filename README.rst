@@ -22,7 +22,7 @@ Installation
 .. code:: bash
 
   pip install aioload
-  # with uvloop: optional, highly recommended, doesn't work on Windows
+  # with uvloop (0.18 or later): optional, highly recommended, doesn't work on Windows
   pip install "aioload[uvloop]"
 
 Usage
@@ -35,6 +35,8 @@ you need to specify your request in a settings file like **config.ini**
    [http]
    sock_read = 30
    sock_connect = 3
+   # limit in seconds for a whole request, with its body
+   request_timeout = 60
 
 
    [test]

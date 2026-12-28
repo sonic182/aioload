@@ -5,7 +5,7 @@ import sys
 from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from threading import Thread
+from threading import Event, Thread
 
 import matplotlib
 import pandas as pd
@@ -30,7 +30,10 @@ def server():
             self.send_response(200)
             self.send_header('Transfer-Encoding', 'chunked')
             self.end_headers()
-            self.wfile.write(b'5\r\nhello\r\n0\r\n\r\n')
+            self.wfile.write(b'5\r\nhello\r\n')
+            if self.server.stalled.wait(30 if self.server.stall else 0):
+                return
+            self.wfile.write(b'0\r\n\r\n')
 
         def log_message(self, *args):
             pass
@@ -38,17 +41,21 @@ def server():
     with ThreadingHTTPServer(('127.0.0.1', 0), Handler) as httpd:
         httpd.daemon_threads = True
         httpd.requests = []
+        httpd.stall = False
+        httpd.stalled = Event()
         httpd.connections = set()
         Thread(target=httpd.serve_forever, daemon=True).start()
         yield httpd
+        httpd.stalled.set()
         httpd.shutdown()
 
 
-def run(command, port, cwd):
+def run(command, port, cwd, requests=50):
     """Run a script with a config file and return its log."""
     (cwd / 'config.ini').write_text(f"""
 [http]
 sock_connect = 3
+request_timeout = 5
 
 [test]
 url = http://127.0.0.1:{port}/
@@ -64,7 +71,7 @@ x-test = bar
     res = subprocess.run(
         [sys.executable, '-W', 'error::DeprecationWarning:aioload',
          '-W', 'error::DeprecationWarning:aioload.runner', *command,
-         'config.ini', '-n', '50', '-c', '5', '-v'],
+         'config.ini', '-n', str(requests), '-c', '5', '-v'],
         cwd=cwd, capture_output=True, text=True, timeout=60)
     assert res.returncode == 0, res.stderr
     return res.stderr
@@ -80,10 +87,19 @@ def test_load_test(server, tmp_path):
 
 
 def test_failed_requests_are_counted(server, tmp_path):
-    server.server_close()
     server.shutdown()
+    server.server_close()
 
     assert 'codes.X=50;' in run(MAIN, server.server_port, tmp_path)
+
+
+def test_stalled_responses_time_out(server, tmp_path):
+    server.stall = True
+
+    log = run(MAIN, server.server_port, tmp_path, requests=5)
+
+    assert 'codes.X=5;' in log
+    assert len(server.requests) == 5
 
 
 def test_custom_runner_sample(server, tmp_path):

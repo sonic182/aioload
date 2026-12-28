@@ -25,7 +25,7 @@ classifiers = [
 ]
 
 [project.optional-dependencies]
-uvloop = ["uvloop>=0.18; sys_platform != 'win32' and platform_python_implementation != 'PyPy'"]
+uvloop = ["uvloop>=0.24.0; sys_platform != 'win32' and platform_python_implementation != 'PyPy'"]
 test = ["pytest>=8", "ruff>=0.14"]
 
 [project.scripts]

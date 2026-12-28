@@ -9,7 +9,7 @@ keywords = ["testing", "loadtest", "load"]
 requires-python = ">=3.10"
 dependencies = [
     "aiosonic>=1.5,<2",
-    "matplotlib>=3.9",
+    "matplotlib>=3.10.9",
     "pandas>=2.2.2",
 ]
 classifiers = [

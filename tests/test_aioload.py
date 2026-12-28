@@ -22,6 +22,7 @@ def server():
     """Server that records its requests and connections."""
     class Handler(BaseHTTPRequestHandler):
         protocol_version = 'HTTP/1.1'
+        disable_nagle_algorithm = True
 
         def do_GET(self):
             self.server.requests.append(
@@ -50,12 +51,12 @@ def server():
         httpd.shutdown()
 
 
-def run(command, port, cwd, requests=50):
+def run(command, port, cwd, requests=50, concurrency=5):
     """Run a script with a config file and return its log."""
     (cwd / 'config.ini').write_text(f"""
 [http]
 sock_connect = 3
-request_timeout = 5
+request_timeout = 1.5
 
 [test]
 url = http://127.0.0.1:{port}/
@@ -71,7 +72,8 @@ x-test = bar
     res = subprocess.run(
         [sys.executable, '-W', 'error::DeprecationWarning:aioload',
          '-W', 'error::DeprecationWarning:aioload.runner', *command,
-         'config.ini', '-n', str(requests), '-c', '5', '-v'],
+         'config.ini', '-n', str(requests),
+         '-c', str(concurrency), '-v'],
         cwd=cwd, capture_output=True, text=True, timeout=60)
     assert res.returncode == 0, res.stderr
     return res.stderr
@@ -84,6 +86,13 @@ def test_load_test(server, tmp_path):
     assert server.requests == [('/?token=t&name=foo', 'bar')] * 50
     assert len(server.connections) <= 5
     assert 'codes.200=50' in (tmp_path / 'logs' / 'main.log').read_text()
+
+
+def test_long_test_keeps_its_connection(server, tmp_path):
+    log = run(MAIN, server.server_port, tmp_path, 1100, concurrency=1)
+
+    assert 'codes.200=1100;' in log
+    assert len(server.connections) == 1
 
 
 def test_failed_requests_are_counted(server, tmp_path):

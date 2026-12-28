@@ -22,7 +22,8 @@ class Runner:
         self.kwargs = kwargs
         self.client = aiosonic.HTTPClient(
             connector=TCPConnector(pool_configs={
-                ':default': PoolConfig(size=args.concurrency)
+                ':default': PoolConfig(
+                    size=args.concurrency, max_conn_requests=None)
             }),
             verify_ssl=not args.insecure
         )
@@ -49,7 +50,7 @@ class Runner:
                 # req_data options
                 resp = await asyncio.wait_for(
                     self._fetch(req_data),
-                    req_data['timeouts'].request_timeout)
+                    self.kwargs.get('request_timeout', 60))
                 after = datetime.now()
                 res = {
                     'code': resp.status_code,

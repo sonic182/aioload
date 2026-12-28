@@ -48,7 +48,7 @@ def main(runner_class=Runner):
         'headers': dict(config['headers']),
         'sock_read': config['http'].getint('sock_read', 30),
         'sock_connect': config['http'].getint('sock_connect', 3),
-        'request_timeout': config['http'].getint('request_timeout', 60),
+        'request_timeout': config['http'].getfloat('request_timeout', 60),
     }
     runner = runner_class(logger, args, **kwargs)
     run(runner.start())

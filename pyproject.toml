@@ -1,0 +1,49 @@
+[project]
+name = "aioload"
+version = "0.5.0"
+description = "Load test tool"
+readme = "README.rst"
+license = "MIT"
+authors = [{ name = "Johanderson Mogollon" }]
+keywords = ["testing", "loadtest", "load"]
+requires-python = ">=3.10"
+dependencies = [
+    "aiosonic>=1.5,<2",
+    "matplotlib>=3.9",
+    "pandas>=2.2.2",
+]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Intended Audience :: Developers",
+    "Topic :: Software Development",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+]
+
+[project.optional-dependencies]
+uvloop = ["uvloop>=0.18; sys_platform != 'win32' and platform_python_implementation != 'PyPy'"]
+test = ["pytest>=8", "ruff>=0.14"]
+
+[project.scripts]
+aioload = "aioload:main"
+
+[project.urls]
+Repository = "https://github.com/sonic182/aioload"
+Changelog = "https://github.com/sonic182/aioload/blob/master/CHANGELOG.md"
+
+[tool.poetry]
+packages = [{ include = "aioload" }, { include = "aioload_utils" }]
+
+[build-system]
+requires = ["poetry-core>=2.0"]
+build-backend = "poetry.core.masonry.api"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F"]

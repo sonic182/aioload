@@ -1,0 +1,30 @@
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+        extras: ["test,uvloop"]
+        include:
+          - { os: windows-latest, python-version: "3.14", extras: test }
+          - { os: macos-latest, python-version: "3.14", extras: test }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+      - run: pip install ".[${{ matrix.extras }}]"
+      - run: ruff check .
+      - run: pytest

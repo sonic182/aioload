@@ -9,6 +9,7 @@ from aioload.plot import render_plot
 import aiosonic
 from aiosonic.timeout import Timeouts
 from aiosonic.connectors import TCPConnector
+from aiosonic.pools import PoolConfig
 
 
 class Runner:
@@ -20,7 +21,10 @@ class Runner:
         self.args = args
         self.kwargs = kwargs
         self.client = aiosonic.HTTPClient(
-            connector=TCPConnector(pool_size=args.concurrency),
+            connector=TCPConnector(pool_configs={
+                ':default': PoolConfig(
+                    size=args.concurrency, max_conn_requests=None)
+            }),
             verify_ssl=not args.insecure
         )
 
@@ -31,6 +35,11 @@ class Runner:
         ]
         logger.info('prepared_requests')
 
+    async def _fetch(self, req_data):
+        resp = await self.client.request(**req_data)
+        await resp.content()
+        return resp
+
     async def request(self, sem, logger, req_data):
         """Do request and return statics."""
         async with sem:
@@ -39,7 +48,9 @@ class Runner:
             before = datetime.now()
             try:
                 # req_data options
-                resp = await self.client.request(**req_data)
+                resp = await asyncio.wait_for(
+                    self._fetch(req_data),
+                    self.kwargs.get('request_timeout', 60))
                 after = datetime.now()
                 res = {
                     'code': resp.status_code,
@@ -68,6 +79,7 @@ class Runner:
             'timeouts': Timeouts(
                 sock_read=kwargs.get('sock_read', 30),
                 sock_connect=kwargs.get('sock_connect', 30),
+                request_timeout=kwargs.get('request_timeout', 60),
             )
         }
 
@@ -94,10 +106,13 @@ class Runner:
         sem = asyncio.Semaphore(args.concurrency)
 
         logger.info('starting_requests')
-        statics = await asyncio.gather(*[
-            target(sem, logger, req_data)
-            for req_data in self.requests_data
-        ])
+        try:
+            statics = await asyncio.gather(*[
+                target(sem, logger, req_data)
+                for req_data in self.requests_data
+            ])
+        finally:
+            await self.client.aclose()
 
         durations = []
         when = []

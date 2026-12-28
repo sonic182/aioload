@@ -1,187 +1,108 @@
-"""Test load_test.__init__.py file."""
+"""Run aioload as a user does, against a local server."""
 
-import asyncio
-import random
-from datetime import datetime
-from datetime import timedelta
-from argparse import Namespace
-from unittest.mock import MagicMock
-from configparser import ConfigParser
+import subprocess
+import sys
+from datetime import datetime, timedelta
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from threading import Thread
 
+import matplotlib
 import pandas as pd
 import pytest
 
-from aioload.runner import Runner
-from aioload import get_arguments
-from aioload.plot import render_plot
-from aioload_utils import get_logger
+from aioload.plot import plt, render_plot
+
+SAMPLE = Path(__file__).parent.parent / 'sample' / 'dynamic_test.py'
+MAIN = ['-c', 'from aioload import main; main()']
 
 
-class AsyncMagicMock(MagicMock):
-    """Mock for Session Request."""
+@pytest.fixture
+def server():
+    """Server that records its requests and connections."""
+    class Handler(BaseHTTPRequestHandler):
+        protocol_version = 'HTTP/1.1'
 
-    async def __aenter__(self):
-        """Mock aenter."""
-        return self
+        def do_GET(self):
+            self.server.requests.append(
+                (self.path, self.headers.get('x-test')))
+            self.server.connections.add(self.client_address)
+            self.send_response(200)
+            self.send_header('Transfer-Encoding', 'chunked')
+            self.end_headers()
+            self.wfile.write(b'5\r\nhello\r\n0\r\n\r\n')
 
-    async def __aexit__(self, *args, **kwargs):
-        """Mock aexit."""
-        return MagicMock()
+        def log_message(self, *args):
+            pass
 
-
-@pytest.mark.asyncio
-async def test_request(mocker):
-    """Test request function."""
-    response = MagicMock()
-    response.status_code = 200
-
-    async def return_resp(*args, **kwargs):
-        return response
-    resp = mocker.patch(
-        'aioload.runner.aiosonic.HTTPClient.request',
-        return_value=return_resp())
-    mocker.patch('aioload.runner.Runner.prepare_request')
-    resp.status_code = 200
-    sem = asyncio.Semaphore()
-    logger = MagicMock()
-    args = MagicMock(
-        number_of_requests=1, concurrency=1, insecure=False)
-    runner = Runner(MagicMock(), args)
-    res = await runner.request(
-        sem, logger, {})
-
-    assert res['code'] == 200
-    assert isinstance(res['duration'], float)
+    with ThreadingHTTPServer(('127.0.0.1', 0), Handler) as httpd:
+        httpd.daemon_threads = True
+        httpd.requests = []
+        httpd.connections = set()
+        Thread(target=httpd.serve_forever, daemon=True).start()
+        yield httpd
+        httpd.shutdown()
 
 
-@pytest.mark.asyncio
-async def test_request_raise_exception():
-    """Test request function."""
-    session = MagicMock()
-    session.request.side_efect = Exception('some exception')
-    sem = AsyncMagicMock()
-    logger = MagicMock()
-    res = await Runner.request(
-        session, sem, logger, {})
+def run(command, port, cwd):
+    """Run a script with a config file and return its log."""
+    (cwd / 'config.ini').write_text(f"""
+[http]
+sock_connect = 3
 
-    assert res['code'] == 'X'
-    assert isinstance(res['duration'], float)
+[test]
+url = http://127.0.0.1:{port}/
+method = GET
 
+[params]
+name = foo
 
-DURATIONS = range(1, 100)
-
-
-async def mock_request(*args, **kwargs):
-    """Mocked request method."""
-    return {
-        'code': 200,
-        'when': datetime.now(),
-        'duration': random.choice(DURATIONS)
-    }
+[headers]
+x-test = bar
+""")
+    res = subprocess.run(
+        [sys.executable, '-W', 'error::DeprecationWarning:aioload', *command,
+         'config.ini', '-n', '50', '-c', '5', '-v'],
+        cwd=cwd, capture_output=True, text=True, timeout=60)
+    assert res.returncode == 0, res.stderr
+    return res.stderr
 
 
-@pytest.mark.asyncio
-async def test_start(mocker):
-    """Test request function."""
-    mocker.patch('aioload.runner.Runner.request', new=mock_request)
-    mocker.patch('aioload.runner.render_plot')
-    session = MagicMock()
-    session.request.side_efect = Exception('some exception')
-    logger = MagicMock()
-    args = MagicMock()
-    args.concurrency = 1
-    args.number_of_requests = 10
-    args.plot = True
-    kwargs = {
-        'url': 'foo',
-        'method': 'get'
-    }
-    assert await Runner(logger, args, **kwargs).start() is None
+def test_load_test(server, tmp_path):
+    log = run(MAIN, server.server_port, tmp_path)
+
+    assert 'codes.200=50; concurrency=5; requests=50;' in log
+    assert server.requests == [('/?name=foo', 'bar')] * 50
+    assert len(server.connections) <= 5
+    assert 'codes.200=50' in (tmp_path / 'logs' / 'main.log').read_text()
 
 
-@pytest.mark.asyncio
-async def test_get_argument(mocker):
-    """Test request function."""
-    mocker.patch('argparse.ArgumentParser.parse_args')
-    assert get_arguments()
+def test_failed_requests_are_counted(server, tmp_path):
+    server.server_close()
+    server.shutdown()
+
+    assert 'codes.X=50;' in run(MAIN, server.server_port, tmp_path)
 
 
-@pytest.mark.asyncio
-async def test_do_load_test_sample_server(app, aiohttp_server):
-    """Do load test to sample server."""
-    server = await aiohttp_server(app)
-    kwargs = {
-        'url': 'http://localhost:{}'.format(server.port),
-        'method': 'post',
-        'params': {'foo': 'bar'},
-        'headers': {'foo': 'bar'},
-        'json': {'foo': 'bar'},
-        'body': 'foo',
-    }
-    config = ConfigParser()
-    config.add_section('logging')
-    args = Namespace(
-        debug=False,
-        verbose=True,
-        number_of_requests=100,
-        plot=False,
-        concurrency=10,
-        insecure=False
-    )
-    logger, _uuid = get_logger(args, config)
-    await Runner(logger, args, **kwargs).start()
-    await server.close()
+def test_custom_runner_sample(server, tmp_path):
+    assert 'codes.200=50;' in run(
+        [str(SAMPLE)], server.server_port, tmp_path)
+    paths = {path for path, _ in server.requests}
+    assert paths <= {'/?name=foo', '/?name=bar', '/?name=baz'}
+    assert len(paths) > 1
 
 
-@pytest.mark.asyncio
-async def test_render_plot(mocker):
-    """Do load test to sample server."""
-    mocker.patch('aioload.plot.plt')
-    statics = [{
-        'code': 200
-    }, {
-        'code': 200
-    }]
-    durations = [30, 35]
-    when = [datetime.now() - timedelta(seconds=3), datetime.now()]
-    durations_serie = pd.Series(
-        durations,
-        index=when
-    )
-    render_plot(statics, durations_serie)
+@pytest.mark.parametrize('seconds', [0, 3])
+def test_render_plot(monkeypatch, seconds):
+    matplotlib.use('Agg')
+    monkeypatch.setattr(plt, 'show', lambda: None)
+    start = datetime(2026, 1, 1)
 
+    render_plot(
+        [{'code': 200}, {'code': 'X'}],
+        pd.Series([30, 35], index=[start, start + timedelta(seconds=seconds)]))
 
-def test_init(mocker):
-    """Test init."""
-    import aioload
-    mocker.patch.object(aioload, "main", return_value=42)
-    mocker.patch.object(aioload, "__name__", "__main__")
-    aioload.init()
-
-
-def test_uvloop_not_installed(mocker):
-    """Test uvloop not in module."""
-    uvloop = MagicMock()
-    uvloop.install = MagicMock(side_effect=ImportError())
-    try:
-        mocker.patch('aioload.uvloop', new=uvloop)
-        import sys
-        sys.modules['uvloop'] = uvloop
-        if 'aioload' in sys.modules:
-            del sys.modules['aioload']
-        import aioload
-        assert aioload
-    except AttributeError:
-        # not uvloop for windows
-        pass
-
-
-def test_main(mocker):
-    """Test uvloop not in module."""
-    mocker.patch('aioload.ConfigParser')
-    mocker.patch('aioload.get_arguments')
-    mocker.patch('aioload.asyncio.get_event_loop')
-    mocker.patch('aioload.Runner')
-    mocker.patch('aioload.get_logger', return_value=(MagicMock(), MagicMock()))
-    from aioload import main
-    main()
+    titles = [plt.figure(n).axes[0].get_title() for n in plt.get_fignums()]
+    plt.close('all')
+    assert titles == [
+        'median duration per 1s (ms)', 'req/s', 'response codes count']

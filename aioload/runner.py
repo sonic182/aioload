@@ -9,6 +9,7 @@ from aioload.plot import render_plot
 import aiosonic
 from aiosonic.timeout import Timeouts
 from aiosonic.connectors import TCPConnector
+from aiosonic.pools import PoolConfig
 
 
 class Runner:
@@ -20,7 +21,9 @@ class Runner:
         self.args = args
         self.kwargs = kwargs
         self.client = aiosonic.HTTPClient(
-            connector=TCPConnector(pool_size=args.concurrency),
+            connector=TCPConnector(pool_configs={
+                ':default': PoolConfig(size=args.concurrency)
+            }),
             verify_ssl=not args.insecure
         )
 
@@ -40,6 +43,7 @@ class Runner:
             try:
                 # req_data options
                 resp = await self.client.request(**req_data)
+                await resp.content()
                 after = datetime.now()
                 res = {
                     'code': resp.status_code,
@@ -94,10 +98,13 @@ class Runner:
         sem = asyncio.Semaphore(args.concurrency)
 
         logger.info('starting_requests')
-        statics = await asyncio.gather(*[
-            target(sem, logger, req_data)
-            for req_data in self.requests_data
-        ])
+        try:
+            statics = await asyncio.gather(*[
+                target(sem, logger, req_data)
+                for req_data in self.requests_data
+            ])
+        finally:
+            await self.client.aclose()
 
         durations = []
         when = []

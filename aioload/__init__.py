@@ -1,6 +1,5 @@
 """Main module."""
 
-import asyncio
 from argparse import ArgumentParser
 from configparser import ConfigParser
 
@@ -8,10 +7,9 @@ from aioload_utils import get_logger
 from aioload.runner import Runner
 
 try:
-    import uvloop
-    uvloop.install()
+    from uvloop import run
 except ImportError:
-    pass
+    from asyncio import run
 
 
 def get_arguments():
@@ -43,7 +41,6 @@ def main():
     config.read(args.testfile)
     logger, uuid = get_logger(args, config)
     logger.info('Starting script...')
-    loop = asyncio.get_event_loop()
     kwargs = {
         'url': config['test']['url'],
         'method': config['test']['method'],
@@ -53,14 +50,5 @@ def main():
         'sock_connect': config['http'].getint('sock_connect', 3),
     }
     runner = Runner(logger, args, **kwargs)
-    loop.run_until_complete(runner.start())
+    run(runner.start())
     logger.info('Exiting script...')
-
-
-def init():
-    """Init function."""
-    if __name__ == '__main__':
-        main()
-
-
-init()

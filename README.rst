@@ -1,10 +1,10 @@
-|Azure Build Status| |build status| |coverage status| |pypi package|
+|tests| |pypi package|
 
 
 AIOload
 =======
 
-https://blog.mogollon.com.ve/2020/01/10/load-testing-with-python/
+https://jmogollon.com/2020/01/10/load-testing-with-python/
 
 Load test tool using aiosonic_ http client. For drawing charts we
 use matplotlib and pandas.
@@ -14,7 +14,7 @@ Usage of uvloop is highly recommended.
 Requirements
 ============
 
--  python>=3.6
+-  python>=3.10
 
 Installation
 ============
@@ -22,8 +22,8 @@ Installation
 .. code:: bash
 
   pip install aioload
-  # optional, highly recommended, doesn't work on Windows
-  pip install uvloop
+  # with uvloop: optional, highly recommended, doesn't work on Windows
+  pip install "aioload[uvloop]"
 
 Usage
 =====
@@ -103,19 +103,14 @@ Contribute
 2. create a branch ``feature/your_feature``
 3. commit - push - pull request
 
-Dependencies are handled with pip-tools_
+To run the tests: ``pip install -e ".[test]"`` and ``pytest``
 
 thanks :)
 
 .. _this: ./sample/server.cr
 .. _aiosonic: https://github.com/sonic182/aiosonic
 .. _here: https://github.com/sonic182/aioload/blob/master/sample/dynamic_test.py
-.. _pip-tools: https://github.com/jazzband/pip-tools
-.. |build status| image:: https://travis-ci.org/sonic182/aioload.svg?branch=master
-   :target: https://travis-ci.org/sonic182/aioload
-.. |coverage status| image:: https://coveralls.io/repos/github/sonic182/aioload/badge.svg?branch=master
-   :target: https://coveralls.io/github/sonic182/aioload?branch=master
+.. |tests| image:: https://github.com/sonic182/aioload/actions/workflows/tests.yml/badge.svg
+   :target: https://github.com/sonic182/aioload/actions/workflows/tests.yml
 .. |pypi package| image:: https://badge.fury.io/py/aioload.svg
     :target: https://badge.fury.io/py/aioload
-.. |Azure Build Status| image:: https://dev.azure.com/johander-182/aioload/_apis/build/status/sonic182.aioload?branchName=master
-   :target: https://dev.azure.com/johander-182/aioload/_build/latest?definitionId=3&branchName=master

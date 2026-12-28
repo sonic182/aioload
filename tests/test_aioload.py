@@ -55,13 +55,15 @@ url = http://127.0.0.1:{port}/
 method = GET
 
 [params]
+token = t
 name = foo
 
 [headers]
 x-test = bar
 """)
     res = subprocess.run(
-        [sys.executable, '-W', 'error::DeprecationWarning:aioload', *command,
+        [sys.executable, '-W', 'error::DeprecationWarning:aioload',
+         '-W', 'error::DeprecationWarning:aioload.runner', *command,
          'config.ini', '-n', '50', '-c', '5', '-v'],
         cwd=cwd, capture_output=True, text=True, timeout=60)
     assert res.returncode == 0, res.stderr
@@ -72,7 +74,7 @@ def test_load_test(server, tmp_path):
     log = run(MAIN, server.server_port, tmp_path)
 
     assert 'codes.200=50; concurrency=5; requests=50;' in log
-    assert server.requests == [('/?name=foo', 'bar')] * 50
+    assert server.requests == [('/?token=t&name=foo', 'bar')] * 50
     assert len(server.connections) <= 5
     assert 'codes.200=50' in (tmp_path / 'logs' / 'main.log').read_text()
 
@@ -87,9 +89,10 @@ def test_failed_requests_are_counted(server, tmp_path):
 def test_custom_runner_sample(server, tmp_path):
     assert 'codes.200=50;' in run(
         [str(SAMPLE)], server.server_port, tmp_path)
-    paths = {path for path, _ in server.requests}
-    assert paths <= {'/?name=foo', '/?name=bar', '/?name=baz'}
-    assert len(paths) > 1
+    requests = set(server.requests)
+    assert requests <= {
+        (f'/?token=t&name={name}', 'bar') for name in ('foo', 'bar', 'baz')}
+    assert len(requests) > 1
 
 
 @pytest.mark.parametrize('seconds', [0, 3])

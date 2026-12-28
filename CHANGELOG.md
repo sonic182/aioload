@@ -10,8 +10,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - Python 3.10 or later is required
 - aiosonic 1.5, and no pinned versions: aioload installs again on current Python versions
-- The duration of a request now includes reading the whole body
+- The duration of a request now includes reading and decompressing the whole body
 - uvloop can be installed as an extra: `pip install aioload[uvloop]`
+- `import aioload` no longer installs uvloop for the whole process: only `aioload.main` uses it
+
+### Added
+- `aioload.main` accepts a runner class, for custom scripts
 
 ### Fixed
 - `sample/dynamic_test.py` did not run

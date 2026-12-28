@@ -33,7 +33,7 @@ def get_arguments():
     return parser.parse_args()
 
 
-def main():
+def main(runner_class=Runner):
     """Start script."""
     args = get_arguments()
     config = ConfigParser()
@@ -49,6 +49,6 @@ def main():
         'sock_read': config['http'].getint('sock_read', 30),
         'sock_connect': config['http'].getint('sock_connect', 3),
     }
-    runner = Runner(logger, args, **kwargs)
+    runner = runner_class(logger, args, **kwargs)
     run(runner.start())
     logger.info('Exiting script...')
